@@ -1,6 +1,7 @@
 import AppLayout from '@/components/AppLayout';
 import AddVisitDialog from '@/components/AddVisitDialog';
 import { useVisits } from '@/hooks/useCrmData';
+import type { VisitOutcome } from '@/hooks/useCrmData';
 import { format } from 'date-fns';
 import { CalendarCheck, CheckCircle, XCircle, HelpCircle, Clock, MapPin, User } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,8 +24,11 @@ const Visits = () => {
   const upcoming = visits?.filter(v => !v.outcome) || [];
   const past = visits?.filter(v => v.outcome) || [];
 
-  const handleOutcome = async (visitId: string, outcome: string) => {
-    const { error } = await supabase.from('visits').update({ outcome: outcome as any }).eq('id', visitId);
+  const handleOutcome = async (visitId: string, outcome: VisitOutcome) => {
+    const { error } = await supabase
+      .from('visits')
+      .update({ outcome })
+      .eq('id', visitId);
     if (error) { toast.error(error.message); return; }
     toast.success('Outcome recorded');
     qc.invalidateQueries({ queryKey: ['visits'] });
@@ -80,7 +84,7 @@ const Visits = () => {
                 <span className="flex items-center gap-1"><User size={10} /> {visit.agents?.name?.split(' ')[0] || 'TBD'}</span>
               </div>
               <div className="border-t border-border pt-3">
-                <Select onValueChange={v => handleOutcome(visit.id, v)}>
+                <Select onValueChange={v => handleOutcome(visit.id, v as VisitOutcome)}>
                   <SelectTrigger className="h-8 text-2xs rounded-xl"><SelectValue placeholder="Record outcome..." /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="booked">✓ Booked</SelectItem>

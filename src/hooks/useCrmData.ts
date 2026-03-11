@@ -2,6 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 
+// Typed alias for the visit_outcome DB enum
+export type VisitOutcome = Database['public']['Enums']['visit_outcome'];
+
+// Typed alias for a visit insert payload
+export type VisitInsert = Database['public']['Tables']['visits']['Insert'];
+
 type Lead = Database['public']['Tables']['leads']['Row'];
 type Agent = Database['public']['Tables']['agents']['Row'];
 type Visit = Database['public']['Tables']['visits']['Row'];
@@ -127,12 +133,36 @@ export const useVisits = () =>
 export const useCreateVisit = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (visit: Database['public']['Tables']['visits']['Insert']) => {
-      const { data, error } = await supabase.from('visits').insert(visit).select().single();
+    mutationFn: async (visit: VisitInsert) => {
+      // 1. Insert the visit row
+      const { data, error } = await supabase
+        .from('visits')
+        .insert(visit)
+        .select()
+        .single();
       if (error) throw error;
+
+      // 2. Advance the lead's pipeline stage to visit_scheduled (best-effort)
+      if (visit.lead_id) {
+        await supabase
+          .from('leads')
+          .update({ status: 'visit_scheduled' })
+          .eq('id', visit.lead_id)
+          // Only advance if the lead hasn't already passed this stage
+          .in('status', ['new', 'contacted', 'requirement_collected', 'property_suggested']);
+      }
+
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['visits'] }),
+    onSuccess: () => {
+      // Invalidate both caches so Visits page and Pipeline/Leads pages refresh
+      qc.invalidateQueries({ queryKey: ['visits'] });
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] });
+    },
+    onError: (err: Error) => {
+      console.error('[useCreateVisit] Visit creation failed:', err.message);
+    },
   });
 };
 
