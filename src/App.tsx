@@ -28,6 +28,7 @@ import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
 import OwnerPortal from "./pages/OwnerPortal";
 import NotFound from "./pages/NotFound";
+import BookingConfirmation from "./pages/BookingConfirmation";
 
 const queryClient = new QueryClient();
 
@@ -46,26 +47,27 @@ const App = () => (
             <Route path="/capture" element={<LeadCapture />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/booking-confirmation" element={<BookingConfirmation />} />
 
             {/* Owner-facing portal */}
-            <Route path="/owner-portal" element={<OwnerPortal />} />
+            <Route path="/owner-portal" element={<ProtectedRoute allowedRoles={['admin', 'owner']}><OwnerPortal /></ProtectedRoute>} />
 
             {/* Internal CRM routes */}
-            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
-            <Route path="/pipeline" element={<ProtectedRoute><Pipeline /></ProtectedRoute>} />
-            <Route path="/visits" element={<ProtectedRoute><Visits /></ProtectedRoute>} />
-            <Route path="/conversations" element={<ProtectedRoute><Conversations /></ProtectedRoute>} />
-            <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
-            <Route path="/historical" element={<ProtectedRoute><Historical /></ProtectedRoute>} />
-            <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-            <Route path="/owners" element={<ProtectedRoute><Owners /></ProtectedRoute>} />
-            <Route path="/inventory" element={<ProtectedRoute><Inventory /></ProtectedRoute>} />
-            <Route path="/effort" element={<ProtectedRoute><EffortDashboard /></ProtectedRoute>} />
-            <Route path="/availability" element={<ProtectedRoute><Availability /></ProtectedRoute>} />
-            <Route path="/matching" element={<ProtectedRoute><Matching /></ProtectedRoute>} />
-            <Route path="/bookings" element={<ProtectedRoute><Bookings /></ProtectedRoute>} />
-            <Route path="/zones" element={<ProtectedRoute><ZoneManagement /></ProtectedRoute>} />
+            <Route path="/dashboard" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Dashboard /></ProtectedRoute>} />
+            <Route path="/leads" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Leads /></ProtectedRoute>} />
+            <Route path="/pipeline" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Pipeline /></ProtectedRoute>} />
+            <Route path="/visits" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Visits /></ProtectedRoute>} />
+            <Route path="/conversations" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Conversations /></ProtectedRoute>} />
+            <Route path="/analytics" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Analytics /></ProtectedRoute>} />
+            <Route path="/historical" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Historical /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent', 'owner']}><SettingsPage /></ProtectedRoute>} />
+            <Route path="/owners" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Owners /></ProtectedRoute>} />
+            <Route path="/inventory" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Inventory /></ProtectedRoute>} />
+            <Route path="/effort" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><EffortDashboard /></ProtectedRoute>} />
+            <Route path="/availability" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Availability /></ProtectedRoute>} />
+            <Route path="/matching" element={<ProtectedRoute allowedRoles={['admin', 'manager']}><Matching /></ProtectedRoute>} />
+            <Route path="/bookings" element={<ProtectedRoute allowedRoles={['admin', 'manager', 'agent']}><Bookings /></ProtectedRoute>} />
+            <Route path="/zones" element={<ProtectedRoute allowedRoles={['admin']}><ZoneManagement /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
