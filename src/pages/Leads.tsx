@@ -14,6 +14,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 
+import { useAuth } from '@/contexts/AuthContext';
+
 const statusBadge = (status: string) => {
   const stage = PIPELINE_STAGES.find(s => s.key === status);
   if (!stage) return null;
@@ -31,6 +33,8 @@ const scoreColor = (score: number) => {
 };
 
 const Leads = () => {
+  const { hasRole } = useAuth();
+  const canDelete = hasRole(['admin', 'manager']);
   const [filterSource, setFilterSource] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('newest');
@@ -95,6 +99,10 @@ const Leads = () => {
   };
 
   const handleBulkDelete = async () => {
+    if (!canDelete) {
+      toast.error('You do not have permission to delete leads');
+      return;
+    }
     if (selectedIds.size === 0) return;
     if (!confirm(`Delete ${selectedIds.size} leads? This cannot be undone.`)) return;
     try {
@@ -185,9 +193,11 @@ const Leads = () => {
             <SelectTrigger className="h-7 w-[140px] text-2xs rounded-lg"><SelectValue placeholder="Change status..." /></SelectTrigger>
             <SelectContent>{PIPELINE_STAGES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}</SelectContent>
           </Select>
-          <Button variant="destructive" size="sm" className="h-7 text-2xs gap-1 rounded-lg" onClick={handleBulkDelete}>
-            <Trash2 size={10} /> Delete
-          </Button>
+          {canDelete && (
+            <Button variant="destructive" size="sm" className="h-7 text-2xs gap-1 rounded-lg" onClick={handleBulkDelete}>
+              <Trash2 size={10} /> Delete
+            </Button>
+          )}
           <button onClick={() => setSelectedIds(new Set())} className="text-2xs text-muted-foreground hover:text-foreground ml-auto transition-colors">
             Clear
           </button>
