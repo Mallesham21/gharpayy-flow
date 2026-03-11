@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface PropertyFilters {
@@ -161,15 +161,101 @@ export function useCreateReservation() {
 }
 
 export function useConfirmReservation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (params: { reservation_id: string; payment_reference: string }) => {
       const { data, error } = await supabase.rpc('confirm_reservation', {
         p_reservation_id: params.reservation_id,
         p_payment_reference: params.payment_reference,
       });
+
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
+
       return data;
     },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['public-properties'] });
+      queryClient.invalidateQueries({ queryKey: ['public-property'] });
+    }
+  });
+}
+
+export function useCreateRazorpayOrder() {
+  return useMutation({
+    mutationFn: async (params: { amount: number; currency?: string; receipt?: string; notes?: any }) => {
+      const { data, error } = await supabase.functions.invoke('razorpay-order', {
+        body: params,
+      });
+
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useScheduleVisit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      property_id: string;
+      customer_name: string;
+      customer_phone: string;
+      scheduled_at: string;
+      notes?: string;
+    }) => {
+      // 1. Resolve Lead (find or create)
+      const { data: existingLead } = await supabase
+        .from('leads')
+        .select('id')
+        .eq('phone', params.customer_phone)
+        .maybeSingle();
+
+      let leadId = existingLead?.id;
+
+      if (!leadId) {
+        const { data: newLead, error: leadError } = await supabase
+          .from('leads')
+          .insert({
+            name: params.customer_name,
+            phone: params.customer_phone,
+            source: 'website',
+            status: 'new',
+            property_id: params.property_id,
+            notes: `Lead captured via Schedule Visit for property: ${params.property_id}`,
+          })
+          .select('id')
+          .single();
+
+        if (leadError) throw leadError;
+        leadId = newLead.id;
+      }
+
+      // 2. Create Visit
+      const { data: visit, error: visitError } = await supabase
+        .from('visits')
+        .insert({
+          lead_id: leadId,
+          property_id: params.property_id,
+          scheduled_at: params.scheduled_at,
+          notes: params.notes || 'Visit requested via public website',
+        })
+        .select()
+        .single();
+
+      if (visitError) throw visitError;
+
+      // 3. Advance lead status
+      await supabase
+        .from('leads')
+        .update({ status: 'visit_scheduled' })
+        .eq('id', leadId)
+        .in('status', ['new', 'contacted', 'requirement_collected', 'property_suggested']);
+
+      return visit;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['visits'] });
+    }
   });
 }

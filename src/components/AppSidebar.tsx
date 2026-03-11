@@ -6,50 +6,65 @@ import {
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth, type UserRole } from '@/contexts/AuthContext';
 
-const salesItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/leads', icon: Users, label: 'Leads' },
-  { to: '/pipeline', icon: Kanban, label: 'Pipeline' },
-  { to: '/visits', icon: CalendarCheck, label: 'Visits' },
-  { to: '/conversations', icon: MessageSquare, label: 'Messages' },
-  { to: '/bookings', icon: Receipt, label: 'Bookings' },
-  { to: '/analytics', icon: BarChart3, label: 'Analytics' },
-  { to: '/historical', icon: History, label: 'Historical' },
+interface SidebarItem {
+  to: string;
+  icon: any;
+  label: string;
+  roles: UserRole[];
+}
+
+const salesItems: SidebarItem[] = [
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: ['admin', 'manager', 'agent'] },
+  { to: '/leads', icon: Users, label: 'Leads', roles: ['admin', 'manager', 'agent'] },
+  { to: '/pipeline', icon: Kanban, label: 'Pipeline', roles: ['admin', 'manager', 'agent'] },
+  { to: '/visits', icon: CalendarCheck, label: 'Visits', roles: ['admin', 'manager', 'agent'] },
+  { to: '/conversations', icon: MessageSquare, label: 'Messages', roles: ['admin', 'manager', 'agent'] },
+  { to: '/bookings', icon: Receipt, label: 'Bookings', roles: ['admin', 'manager', 'agent'] },
+  { to: '/analytics', icon: BarChart3, label: 'Analytics', roles: ['admin', 'manager'] },
+  { to: '/historical', icon: History, label: 'Historical', roles: ['admin', 'manager'] },
 ];
 
-const supplyItems = [
-  { to: '/owners', icon: Building2, label: 'Owners' },
-  { to: '/inventory', icon: Bed, label: 'Inventory' },
-  { to: '/availability', icon: Map, label: 'Availability' },
-  { to: '/effort', icon: TrendingUp, label: 'Effort' },
-  { to: '/matching', icon: Sparkles, label: 'Matching' },
-  { to: '/zones', icon: Globe, label: 'Zones' },
+const supplyItems: SidebarItem[] = [
+  { to: '/owners', icon: Building2, label: 'Owners', roles: ['admin', 'manager'] },
+  { to: '/inventory', icon: Bed, label: 'Inventory', roles: ['admin', 'manager'] },
+  { to: '/availability', icon: Map, label: 'Availability', roles: ['admin', 'manager'] },
+  { to: '/effort', icon: TrendingUp, label: 'Effort', roles: ['admin', 'manager'] },
+  { to: '/matching', icon: Sparkles, label: 'Matching', roles: ['admin', 'manager'] },
+  { to: '/zones', icon: Globe, label: 'Zones', roles: ['admin'] },
 ];
 
-const portalItems = [
-  { to: '/owner-portal', icon: UserCircle, label: 'Owner Portal' },
+const portalItems: SidebarItem[] = [
+  { to: '/owner-portal', icon: UserCircle, label: 'Owner Portal', roles: ['admin', 'owner'] },
 ];
 
 const AppSidebar = ({ isOpen, onClose }: { isOpen?: boolean; onClose?: () => void }) => {
+  const { role, user } = useAuth();
   const location = useLocation();
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); }, [dark]);
 
-  const renderGroup = (label: string, items: typeof salesItems) => (
-    <>
-      <p className="px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'hsl(var(--sidebar-fg))' }}>{label}</p>
-      {items.map((item) => {
-        const isActive = location.pathname === item.to;
-        return (
-          <NavLink key={item.to} to={item.to} onClick={onClose} className={`sidebar-link ${isActive ? 'active' : ''}`}>
-            <item.icon size={15} strokeWidth={isActive ? 2 : 1.6} />
-            <span>{item.label}</span>
-          </NavLink>
-        );
-      })}
-    </>
-  );
+  const renderGroup = (label: string, items: SidebarItem[]) => {
+    const filteredItems = items.filter(item => !item.roles || (role && item.roles.includes(role)));
+    
+    if (filteredItems.length === 0) return null;
+
+    return (
+      <>
+        <p className="px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'hsl(var(--sidebar-fg))' }}>{label}</p>
+        {filteredItems.map((item) => {
+          const isActive = location.pathname === item.to;
+          return (
+            <NavLink key={item.to} to={item.to} onClick={onClose} className={`sidebar-link ${isActive ? 'active' : ''}`}>
+              <item.icon size={15} strokeWidth={isActive ? 2 : 1.6} />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </>
+    );
+  };
 
   return (
     <>
@@ -81,7 +96,7 @@ const AppSidebar = ({ isOpen, onClose }: { isOpen?: boolean; onClose?: () => voi
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-2 overflow-y-auto space-y-0.5">
+        <nav className="flex-1 px-2 overflow-y-auto space-y-0.5" style={{ scrollbarWidth: 'none' }}>
           {renderGroup('Demand', salesItems)}
           {renderGroup('Supply', supplyItems)}
           {renderGroup('Portals', portalItems)}
@@ -99,13 +114,19 @@ const AppSidebar = ({ isOpen, onClose }: { isOpen?: boolean; onClose?: () => voi
           </NavLink>
 
           <div className="mt-2 mx-0.5 p-2.5 rounded-lg" style={{ background: 'hsl(var(--sidebar-hover))' }}>
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-accent/20 flex items-center justify-center">
-                <span className="text-[9px] font-bold text-accent">A</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
+                <span className="text-[9px] font-bold text-accent">
+                  {user?.email?.charAt(0).toUpperCase() || 'U'}
+                </span>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-medium truncate" style={{ color: 'hsl(var(--sidebar-active-fg))' }}>Admin</p>
-                <p className="text-[9px] truncate" style={{ color: 'hsl(var(--sidebar-fg))' }}>admin@gharpayy.com</p>
+                <p className="text-[11px] font-medium truncate capitalize" style={{ color: 'hsl(var(--sidebar-active-fg))' }}>
+                  {role || 'User'}
+                </p>
+                <p className="text-[9px] truncate opacity-60" style={{ color: 'hsl(var(--sidebar-fg))' }}>
+                  {user?.email}
+                </p>
               </div>
             </div>
           </div>

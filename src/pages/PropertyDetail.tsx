@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { usePublicProperty, useCreateReservation, useConfirmReservation, useSimilarProperties } from '@/hooks/usePublicData';
+import { usePublicProperty, useCreateReservation, useConfirmReservation, useSimilarProperties, useCreateRazorpayOrder, useScheduleVisit } from '@/hooks/usePublicData';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import PropertyChat from '@/components/PropertyChat';
@@ -27,12 +27,15 @@ export default function PropertyDetail() {
   const { data: property, isLoading } = usePublicProperty(propertyId);
   const createReservation = useCreateReservation();
   const confirmReservation = useConfirmReservation();
+  const createRazorpayOrder = useCreateRazorpayOrder();
+  const scheduleVisit = useScheduleVisit();
 
   const [actionMode, setActionMode] = useState<ActionMode>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<any>(null);
   const [selectedBed, setSelectedBed] = useState<any>(null);
   const [customerForm, setCustomerForm] = useState({ name: '', phone: '', email: '', moveInDate: '' });
+  const [visitForm, setVisitForm] = useState({ name: '', phone: '', date: '', time: '' });
   const [reservationResult, setReservationResult] = useState<any>(null);
   const [heroIdx, setHeroIdx] = useState(0);
 
@@ -94,16 +97,110 @@ export default function PropertyDetail() {
 
   const handleConfirmPayment = async () => {
     if (!reservationResult?.reservation_id) return;
+    
+    // Fallback to simulation if Razorpay key is missing
+    const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (!razorpayKey) {
+      console.warn('VITE_RAZORPAY_KEY_ID missing, falling back to simulated payment');
+      try {
+        await confirmReservation.mutateAsync({
+          reservation_id: reservationResult.reservation_id,
+          payment_reference: 'SIM_' + Date.now(),
+        });
+        toast.success('Booking confirmed (SIMULATED)! Our team will contact you shortly.');
+        setActionMode(null);
+        setReservationResult(null);
+        navigate('/booking-confirmation');
+      } catch (e: any) {
+        toast.error(e.message);
+      }
+      return;
+    }
+
     try {
-      await confirmReservation.mutateAsync({
-        reservation_id: reservationResult.reservation_id,
-        payment_reference: 'SIM_' + Date.now(),
+      // 1. Create Razorpay Order via Supabase Function
+      const order = await createRazorpayOrder.mutateAsync({
+        amount: 1000,
+        currency: 'INR',
+        receipt: `res_${reservationResult.reservation_id}`,
+        notes: {
+          reservation_id: reservationResult.reservation_id,
+          property_name: property.name,
+        }
       });
-      toast.success('Booking confirmed! Our team will contact you shortly.');
-      setActionMode(null);
-      setReservationResult(null);
+
+      // 2. Configure Razorpay Options
+      const options = {
+        key: razorpayKey,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Gharpayy Living",
+        description: `Pre-booking for ${property.name}`,
+        order_id: order.id,
+        handler: async function (response: any) {
+          // 3. Confirm Reservation on Payment Success
+          try {
+            await confirmReservation.mutateAsync({
+              reservation_id: reservationResult.reservation_id,
+              payment_reference: response.razorpay_payment_id,
+            });
+            toast.success('Booking confirmed! Our team will contact you shortly.');
+            setActionMode(null);
+            setReservationResult(null);
+            navigate('/booking-confirmation');
+          } catch (e: any) {
+            toast.error('Payment successful but update failed. Contact support.');
+            console.error('Confirm error:', e);
+          }
+        },
+        prefill: {
+          name: customerForm.name,
+          email: customerForm.email,
+          contact: customerForm.phone,
+        },
+        theme: {
+          color: "#6366f1",
+        },
+        modal: {
+          ondismiss: function() {
+            toast.info('Payment cancelled');
+          }
+        }
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', function (response: any) {
+        toast.error(`Payment failed: ${response.error.description}`);
+      });
+      rzp.open();
     } catch (e: any) {
-      toast.error(e.message);
+      toast.error(e.message || "Failed to initiate payment");
+      console.error('Payment init error:', e);
+    }
+  };
+
+  const handleScheduleVisit = async () => {
+    if (!visitForm.name || !visitForm.phone || !visitForm.date || !visitForm.time) {
+      toast.error('Please fill in all required fields.');
+      return;
+    }
+
+    try {
+      const scheduledAt = new Date(`${visitForm.date}T${visitForm.time === '10:00 AM' ? '10:00' : visitForm.time === '12:00 PM' ? '12:00' : visitForm.time === '02:00 PM' ? '14:00' : visitForm.time === '04:00 PM' ? '16:00' : '18:00'}:00`).toISOString();
+      
+      await scheduleVisit.mutateAsync({
+        property_id: property.id,
+        customer_name: visitForm.name,
+        customer_phone: visitForm.phone,
+        scheduled_at: scheduledAt,
+        notes: `Visit requested for ${visitForm.time} via property page.`
+      });
+
+      toast.success("Visit request submitted! We'll confirm shortly.");
+      setActionMode(null);
+      setVisitForm({ name: '', phone: '', date: '', time: '' });
+    } catch (e: any) {
+      toast.error(e.message || "Failed to schedule visit");
     }
   };
 
@@ -384,7 +481,7 @@ export default function PropertyDetail() {
       </div>
 
       {/* Chat Widget */}
-      <PropertyChat propertyName={property.name} isOpen={chatOpen} onClose={() => setChatOpen(false)} />
+      <PropertyChat propertyName={property.name} propertyId={property.id} isOpen={chatOpen} onClose={() => setChatOpen(false)} />
 
       {/* Pre-Book Dialog */}
       <Dialog open={actionMode === 'pre_book'} onOpenChange={(o) => { if (!o) { setActionMode(null); setReservationResult(null); } }}>
@@ -426,8 +523,8 @@ export default function PropertyDetail() {
                 <p className="text-[11px] text-muted-foreground">Reservation Fee (adjusted against first month rent)</p>
               </div>
               <DialogFooter>
-                <Button onClick={handleConfirmPayment} disabled={confirmReservation.isPending} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
-                  {confirmReservation.isPending ? 'Processing...' : 'Simulate Payment ₹1,000'}
+                <Button onClick={handleConfirmPayment} disabled={confirmReservation.isPending || createRazorpayOrder.isPending} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
+                  {confirmReservation.isPending || createRazorpayOrder.isPending ? 'Processing...' : 'Pay with Razorpay ₹1,000'}
                 </Button>
               </DialogFooter>
             </div>
@@ -440,11 +537,11 @@ export default function PropertyDetail() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Schedule a Visit</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div><Label>Your Name</Label><Input placeholder="Full name" /></div>
-            <div><Label>Phone</Label><Input placeholder="+91..." /></div>
-            <div><Label>Preferred Date</Label><Input type="date" /></div>
-            <div><Label>Preferred Time</Label>
-              <Select>
+            <div><Label>Your Name *</Label><Input placeholder="Full name" value={visitForm.name} onChange={e => setVisitForm(f => ({ ...f, name: e.target.value }))} /></div>
+            <div><Label>Phone *</Label><Input placeholder="+91..." value={visitForm.phone} onChange={e => setVisitForm(f => ({ ...f, phone: e.target.value }))} /></div>
+            <div><Label>Preferred Date *</Label><Input type="date" value={visitForm.date} onChange={e => setVisitForm(f => ({ ...f, date: e.target.value }))} /></div>
+            <div><Label>Preferred Time *</Label>
+              <Select value={visitForm.time} onValueChange={v => setVisitForm(f => ({ ...f, time: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select time slot" /></SelectTrigger>
                 <SelectContent>
                   {['10:00 AM', '12:00 PM', '2:00 PM', '4:00 PM', '6:00 PM'].map(t => (
@@ -453,8 +550,12 @@ export default function PropertyDetail() {
                 </SelectContent>
               </Select>
             </div>
-            <Button className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" onClick={() => { toast.success("Visit request submitted! We'll confirm shortly."); setActionMode(null); }}>
-              Request Visit
+            <Button 
+              className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" 
+              onClick={handleScheduleVisit}
+              disabled={scheduleVisit.isPending}
+            >
+              {scheduleVisit.isPending ? 'Submitting...' : 'Request Visit'}
             </Button>
           </div>
         </DialogContent>
