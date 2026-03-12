@@ -59,3 +59,9 @@ npm run dev
 
 The application will launch and you can view it in your browser, typically at `http://localhost:8080` (or another port specified in the terminal output).
 
+Version 2 Improvements
+- Role-based access control
+- Persistent visit scheduling
+- Real-time conversations
+- Reservation → booking pipeline
+- Inventory auto-updates
