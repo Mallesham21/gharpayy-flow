@@ -188,7 +188,13 @@ export function useCreateRazorpayOrder() {
         body: params,
       });
 
-      if (error) throw error;
+      if (error) {
+        // Try to get the detailed error from the response body if possible
+        const body = await error.context?.response?.json().catch(() => null);
+        const errorMessage = body?.error || error.message || "Failed to create payment order";
+        console.error('Razorpay Edge Function Error:', error, body);
+        throw new Error(errorMessage);
+      }
       return data;
     },
   });

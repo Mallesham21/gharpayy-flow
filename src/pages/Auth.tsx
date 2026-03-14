@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
+import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +17,18 @@ const Auth = () => {
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
+  const { user, role, loading: authLoading } = useAuth();
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      if (role === 'owner') {
+        navigate('/owner-portal');
+      } else if (role && ['admin', 'manager', 'agent'].includes(role)) {
+        navigate('/dashboard');
+      }
+    }
+  }, [user, role, authLoading, navigate]);
 
   // Auto-create demo account on first visit
   const ensureDemoAccount = async () => {
@@ -31,10 +45,15 @@ const Auth = () => {
     setLoading(true);
     // Ensure demo account exists first
     if (email === 'demo@gharpayy.com') await ensureDemoAccount();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) toast.error(error.message);
-    else toast.success('Welcome back!');
-    setLoading(false);
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    
+    if (error) {
+      toast.error(error.message);
+      setLoading(false);
+    } else {
+      toast.success('Welcome back!');
+      // Redirection will be handled by the useEffect once the session/role is updated
+    }
   };
 
   const handleSignup = async (e: React.FormEvent) => {

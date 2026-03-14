@@ -335,11 +335,10 @@ export default function PropertyChat({ propertyName, propertyId, isOpen, onClose
                         </div>
                       )}
                       <div>
-                        <div className={`px-3 py-2 rounded-xl text-[13px] leading-relaxed ${
-                          msg.role === 'user'
+                        <div className={`px-3 py-2 rounded-xl text-[13px] leading-relaxed ${msg.role === 'user'
                             ? 'bg-accent text-accent-foreground rounded-br-md'
                             : 'bg-secondary text-foreground rounded-bl-md'
-                        } ${!msg.persisted && msg.role === 'user' ? 'opacity-70' : ''}`}>
+                          } ${!msg.persisted && msg.role === 'user' ? 'opacity-70' : ''}`}>
                           {msg.text}
                         </div>
                         <div className="flex items-center gap-1 mt-0.5 px-1">

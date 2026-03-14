@@ -24,6 +24,14 @@ serve(async (req) => {
       });
     }
 
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      console.error("Razorpay keys are not configured in environment variables.");
+      return new Response(JSON.stringify({ error: "Razorpay is not configured on the server. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET secrets." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const auth = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
     
     const response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -33,7 +41,7 @@ serve(async (req) => {
         Authorization: `Basic ${auth}`,
       },
       body: JSON.stringify({
-        amount: amount * 100, // Razorpay expects amount in paise
+        amount: Math.round(amount * 100), // Razorpay expects amount in paise (integer)
         currency: currency || "INR",
         receipt: receipt || `receipt_${Date.now()}`,
         notes: notes || {},
